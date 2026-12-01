@@ -71,12 +71,17 @@ function call(viewer, method, args, notify) {
 
 /**
  * Keys that do something rather than set a value: marks, a selection, a
- * clear. They ride on the config message because it is the one message every
+ * clear, a measurement. They ride on the config message because it is the one message every
  * host relays unchanged, which lets the agent tools that send them come as a
  * Python release alone. A host keeps them out of whatever it holds as the
  * last show's settings.
  */
-export const ACTION_KEYS = ["agentHighlight", "selection", "clearSelection"];
+export const ACTION_KEYS = [
+  "agentHighlight",
+  "selection",
+  "clearSelection",
+  "agentMeasure",
+];
 
 // What a setter returns when it did not apply its key, so `applyConfig` does
 // not report it as applied.
@@ -107,6 +112,83 @@ function pathAction(key, method) {
     }
     return undefined;
   };
+}
+
+/**
+ * A measurement response of three-cad-viewer's mesh backend without its routing
+ * fields: what the agent reads.
+ */
+function measured(response) {
+  const { type, subtype, tool_type, ...rest } = response;
+  return rest;
+}
+
+/**
+ * The agent's measurements, from three-cad-viewer's mesh backend
+ * (`viewer.meshBackend`, the one its measure tools use without a Python
+ * backend): `properties` of each path, the `distance` between two paths (the
+ * minimum and centre to centre, with the angle where it applies) and the face
+ * and edge `counts` of objects. Surface and curve types are exact, numbers are
+ * exact for planes and lines and within the tessellation tolerance otherwise
+ * (`meshBased`). The results go to `ctx.onValue`, paths that name nothing to
+ * `ctx.onResult`, as the other actions report theirs.
+ */
+function agentMeasure(v, value, ctx) {
+  try {
+    measureInto(v, value, ctx);
+  } catch (error) {
+    if (ctx.onError === undefined) {
+      throw error;
+    }
+    ctx.onError("agentMeasure", error);
+    return NOT_APPLIED;
+  }
+  return undefined;
+}
+
+function measureInto(v, value, ctx) {
+  const unknown = [];
+  const result = {};
+  const backend = v.meshBackend;
+  if (Array.isArray(value.properties)) {
+    result.properties = {};
+    for (const path of value.properties) {
+      const response = backend.properties(path);
+      if (response === null) {
+        unknown.push(path);
+      } else {
+        result.properties[path] = measured(response);
+      }
+    }
+  }
+  if (Array.isArray(value.distance) && value.distance.length === 2) {
+    const [a, b] = value.distance;
+    const min = backend.distance(a, b, false);
+    const center = backend.distance(a, b, true);
+    if (min === null || center === null) {
+      unknown.push(...[a, b].filter((p) => backend.properties(p) === null));
+    } else {
+      result.distance = { min: measured(min), center: measured(center) };
+    }
+  }
+  if (Array.isArray(value.counts)) {
+    result.counts = {};
+    const geometry = v.rendered.nestedGroup.meshGeometry;
+    for (const path of value.counts) {
+      const counts = geometry.nodeCounts(path);
+      if (counts === null) {
+        unknown.push(path);
+      } else {
+        result.counts[path] = counts;
+      }
+    }
+  }
+  if (ctx.onValue !== undefined) {
+    ctx.onValue("agentMeasure", result);
+  }
+  if (ctx.onResult !== undefined) {
+    ctx.onResult("agentMeasure", unknown);
+  }
 }
 
 const SETTERS = {
@@ -171,6 +253,7 @@ const SETTERS = {
   agentHighlight: pathAction("agentHighlight", "setAgentHighlight"),
   selection: pathAction("selection", "setSelection"),
   clearSelection: (v) => v.clearSelection(),
+  agentMeasure: agentMeasure,
 
   // "light", "dark", or "browser" to follow the surface. Applied on a live
   // viewer as well as at construction, which is what lets a host whose theme

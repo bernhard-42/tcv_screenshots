@@ -1,3 +1,17 @@
+v1.2.0
+
+- **Viewer changes**
+
+    - **Changes**
+        - `tcv_screenshots` depends on `ocp-viewer-core>=1.3.0,<1.4.0` (was `>=1.2.0,<1.3.0`), so it installs beside OCP CAD Viewer 4.4.0 and ocp_viewer 1.4.0; major.minor must match the ocp-viewer-core JavaScript the page ships
+        - The viewer page ships ocp-viewer-core JavaScript 1.3.0 (was 1.2.0) and three-cad-viewer 5.2.2 (was 5.2.1)
+
+- **Inherited changes**
+    - **from ocp-viewer-core 1.3.0** (was 1.2.0)
+        - Nothing that changes a screenshot: the release adds the MCP server for agents, and the page support it uses, to the interactive viewers
+    - **from three-cad-viewer 5.2.2** (was 5.2.1)
+        - Nothing that changes a screenshot: the release changes only `captureView`, which `tcv_screenshots` does not use
+
 v1.1.0
 
 - **Viewer changes**

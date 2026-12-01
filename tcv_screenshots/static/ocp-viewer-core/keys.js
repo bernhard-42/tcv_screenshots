@@ -4,6 +4,7 @@
 /** A setting's Python name, and the name a viewer takes it under. */
 export const RENDERER_NAMES = Object.freeze({
   "agent_highlight": "agentHighlight",
+  "agent_measure": "agentMeasure",
   "ambient_intensity": "ambientIntensity",
   "analysis_tool": "analysisTool",
   "angular_tolerance": "angularTolerance",

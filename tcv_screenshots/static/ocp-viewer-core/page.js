@@ -127,6 +127,8 @@ export function createPage({
     var notifier = null;
     var renderer = null;
     var status = {};
+    // The models shown in this page, for `model_seq` in the status.
+    var modelSeq = 0;
 
     // Set by `dispose()`, and never cleared: a disposed page is not rebuilt in
     // place. Every entry point checks it, because a message that arrives late
@@ -453,8 +455,16 @@ export function createPage({
             // such reset for the last pick, so it is dropped here, before the
             // render's notifications send the status on.
             delete status.lastPick;
+            // Which model the status describes, so an agent can tell that what
+            // it read or set belongs to an earlier one, also when a re-run
+            // keeps every object name. Counted here and set on both sides of
+            // the render: the first show creates the notifier, whose status
+            // replaces the page's.
+            modelSeq += 1;
+            status.model_seq = modelSeq;
 
             showViewer(meshData, config);
+            status.model_seq = modelSeq;
 
             // Explicit states win, otherwise the user's prior visibility
             // choices are restored for whatever survived into the new
@@ -464,7 +474,10 @@ export function createPage({
             timer.split("states updated");
 
             timer.stop();
-        } else if (data.type === "screenshot" && data.view !== undefined) {
+        } else if (
+            data.type === "screenshot" &&
+            (data.view !== undefined || data.direction !== undefined)
+        ) {
             // A capture from a camera of its own (three-cad-viewer 5.2), for
             // the agent: answered like a screenshot, so every host writes the
             // file as it does for one. The reply also carries what the image
@@ -473,9 +486,17 @@ export function createPage({
             // in Python); hosts that only write the file read `filename` and
             // `data` and ignore the rest. The same goes into the status, and so
             // does a failure, which gets no reply: a reply without `data` would
-            // reach the hosts' file writers.
+            // reach the hosts' file writers. `direction`, `fit` and `zoom` are
+            // three-cad-viewer 5.2.2's, hence the peer range.
             viewer
-                .captureView({ view: data.view, ortho: data.ortho, clip: data.clip })
+                .captureView({
+                    view: data.view,
+                    direction: data.direction,
+                    fit: data.fit,
+                    zoom: data.zoom,
+                    ortho: data.ortho,
+                    clip: data.clip
+                })
                 .then((result) => {
                     status.last_capture = {
                         filename: data.filename,
@@ -558,14 +579,16 @@ export function createPage({
             }
             // The agent's actions (ACTION_KEYS) answer through the status: one
             // record per config block, numbered, with the paths each one could
-            // not find and the error of one the viewer refused, so whoever sent
-            // the block reads its outcome with `status()`.
+            // not find, the error of one the viewer refused and the values one
+            // computed (`agentMeasure`), so whoever sent the block reads its
+            // outcome with `status()`.
             const actions = Object.keys(data.config).filter((key) =>
                 ACTION_KEYS.includes(key)
             );
             const lastAction = {
                 seq: (status.last_action?.seq ?? 0) + 1,
                 unknown_paths: {},
+                values: {},
                 error: null
             };
             // One dispatch for every key, shared with every other host, so
@@ -591,6 +614,9 @@ export function createPage({
                 },
                 onResult: (key, unknown) => {
                     lastAction.unknown_paths[key] = unknown;
+                },
+                onValue: (key, value) => {
+                    lastAction.values[key] = value;
                 },
                 onError: (key, error) => {
                     lastAction.error = { key: key, message: String(error.message) };

@@ -32,7 +32,7 @@ from tcv_screenshots.render import (
     render_models_async,
 )
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 __all__ = [
     "screenshot",
